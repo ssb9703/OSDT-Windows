@@ -301,7 +301,7 @@ def run_edge_triage(
             model="none",
             status=brief.gatekeeper.overall_status,
             executive_summary=(
-                "Deterministic report generated without local utility LLM (--no-llm). "
+                "Deterministic report generated without local utility LLM. "
                 "All findings below come directly from verified OS evidence."
             ),
             utility_report={"escalation_assistant": {"status": "ABSTAIN", "curated_evidence": default_curated}},

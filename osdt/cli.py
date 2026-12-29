@@ -143,7 +143,10 @@ def _cmd_check_env(cfg: OSDTConfig) -> int:
 
 
 def _cmd_run(args: argparse.Namespace, cfg: OSDTConfig) -> int:
-    lookback = args.days or cfg.general.lookback_days
+    if args.days is not None and not (1 <= args.days <= 365):
+        print(f"[OSDT] Invalid --days value '{args.days}': must be between 1 and 365.", file=sys.stderr)
+        return 2
+    lookback = args.days if args.days is not None else cfg.general.lookback_days
     collector = get_collector(cfg)
     run_id = _make_run_id(platform.system().lower())
     run_dir = _safe_run_dir(Path(cfg.general.runs_dir), run_id)

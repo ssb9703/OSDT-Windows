@@ -1,6 +1,6 @@
 # OSDT — Open Source Diagnostic Triage
 
-**OSDT** is a cross-platform (**Windows + macOS**), read-only, edge-first OS diagnostic preprocessor, evidence dossier generator, and optional local LLM utility agent.
+**OSDT** is a read-only, edge-first OS diagnostic preprocessor, evidence dossier generator, and optional local LLM utility agent for **Windows** (**macOS support coming soon** — collector scaffold is included in source, not yet tested on live macOS hardware).
 
 > **Governing principle:** Raw OS evidence remains immutable. Deterministic processing classifies and correlates it. An optional local edge model (such as **Gemma 4 E4B** via `llama.cpp`) may improve plain-language presentation and select approved verification questions. Neither may silently alter underlying source facts.
 
@@ -13,7 +13,7 @@ Instead of running an always-on background daemon or dumping megabytes of raw lo
 
 ## Core Design Principles
 
-- **No background daemon:** Windows (`Event Logs`, `WER`, `Reliability Monitor`, `Defender`, `CBS.log`, `Get-WindowsUpdateLog`, `Get-PhysicalDisk`) and macOS (`DiagnosticReports/.ips`, scoped `log show`, `install.log`, `pmset`, `diskutil`) already record diagnostic history natively. Run OSDT whenever you want a checkup.
+- **No background daemon:** Windows (`Event Logs`, `WER`, `Reliability Monitor`, `Defender`, `CBS.log`, `Get-WindowsUpdateLog`, `Get-PhysicalDisk`) already records diagnostic history natively. Run OSDT whenever you want a checkup. *(macOS native log collection is planned / coming soon.)*
 - **Strictly read-only:** Never modifies registry keys, clears event logs, repairs packages, restarts services, or executes shell commands. Every suggested verification command passes an adversarially tested `READ_ONLY` allowlist filter.
 - **Zero mandatory dependencies:** Runs on standard Python 3.11+ (`tomllib`, `sqlite3`, `urllib.request`, `unittest`, inline pure-Python SVG charts, built-in Drain template miner).
 - **Immutable raw evidence & auditable transformations:** `collection.json` is never overwritten during reprocessing. Normalized observations preserve `raw_snapshot` values alongside an explicit `transformations` trail (`field`, `raw`, `normalized`, `rule`, `ruleset_version`).
@@ -57,8 +57,8 @@ python -m osdt demo --os windows --scenario healthy
 
 ### 4. Run live read-only diagnostic triage
 
-- **Windows:** Open an elevated PowerShell prompt (*Run as Administrator*) for full read-only access to WER, Defender, Reliability Monitor, Windows Update, and conditional `CBS.log` / `Get-WindowsUpdateLog` (or pass `--allow-partial` for non-elevated partial collection).
-- **macOS:** Grant your terminal **Full Disk Access** for complete `DiagnosticReports` and system log visibility (OSDT explicitly reports missing permissions and `<private>` redaction ratios).
+- **Windows (Supported & Tested):** Open an elevated PowerShell prompt (*Run as Administrator*) for full read-only access to WER, Defender, Reliability Monitor, Windows Update, and conditional `CBS.log` / `Get-WindowsUpdateLog` (or pass `--allow-partial` for non-elevated partial collection).
+- **macOS (Coming Soon — Untested on Live Macs):** A read-only macOS collector scaffold (`osdt/collectors/macos.py`) and synthetic macOS demo (`--os macos`) exist in the codebase, but live macOS collection has not yet been tested on macOS hardware.
 
 ```bash
 # Deterministic dossier + on-demand local Gemma 4 E4B utility pass (if anomalies cross threshold)
@@ -145,7 +145,7 @@ Allowed dispositions: `confirmed`, `false_positive`, `expected_behavior`, `unres
 
 | Flag | Default | What it does | Impact on results & report |
 | :--- | :--- | :--- | :--- |
-| `--os <windows\|macos>` | `windows` | Chooses the synthetic OS fixture generator. | Switches OS-specific event formats, error-code tables, stability calculation, and read-only verification commands (PowerShell vs. macOS Terminal). |
+| `--os <windows\|macos>` | `windows` | Chooses the synthetic OS fixture generator (`macos` uses synthetic demo data; live macOS support is coming soon). | Switches OS-specific event formats, error-code tables, stability calculation, and read-only verification commands (PowerShell vs. macOS Terminal). |
 | `--scenario <incident\|healthy>` | `incident` | Chooses a multi-incident failure scenario or a clean baseline scenario. | `incident` produces correlated bundles, charts, and `INVESTIGATION RECOMMENDED`; `healthy` exercises the zero-token fast path and `NO SIGNIFICANT FINDINGS`. |
 | `--with-llm` | Off (`0` tokens by default) | Invokes the local `llama-server` utility agent on the synthetic brief. | Populates `triage.json` and the non-authoritative utility rewrite cards in `report.html` (`gemma_output_validation: PASS` when successful). |
 | `--no-mcp`, `--lookup-codes`, `--tone`, `--open` | Same as `run` | Same behavior as `osdt run`. | Same report and preprocessing effects as `osdt run`. |
@@ -184,7 +184,7 @@ Allowed dispositions: `confirmed`, `false_positive`, `expected_behavior`, `unres
 
 ## Supported Native Sources
 
-| Signal | Windows (Elevated Read-Only) | macOS (Read-Only + FDA Check) |
+| Signal | Windows (Elevated Read-Only — Tested) | macOS (Coming Soon — Untested Scaffold) |
 | :--- | :--- | :--- |
 | **Crashes & Faults** | WER (`ReportArchive` / `ReportQueue` `Report.wer` filtered by actual `EventTime`), Kernel-Power `41`, BugCheck `1001`, WHEA `18/19`, Disk/NTFS `7/51/55`, SCM service failures `7000/7023/7031/7034` | `/Library/Logs/DiagnosticReports` & `~/Library/Logs/DiagnosticReports` (`.ips`, `.panic`, `.diag`) |
 | **Boot / Performance** | `Microsoft-Windows-Diagnostics-Performance/Operational` (IDs `100–310`) | Scoped `log show --predicate`, `pmset -g log`, `vm_stat` |
@@ -277,14 +277,15 @@ Pass `--no-mcp` on any CLI command to force built-in pure-Python processing.
 python -m unittest discover -s tests -v
 ```
 
-The automated test suite (**76 tests**) covers parsers, Drain template mining, redaction & full-ZIP seeded privacy fixtures, error-code namespace gating, adversarial `READ_ONLY` command bypasses, raw immutability & transformation trails, signature algorithm versioning, timestamp semantics, Gemma entity/count/uncertainty/causal-claim validation, evidence-gap-driven command selection with 4-part explanations, auditable validation artifacts, and independent 12-check `escalation.zip` verification (including tamper detection).
+The automated test suite (**81 tests**) covers parsers, Drain template mining, redaction & full-ZIP seeded privacy fixtures, error-code namespace gating, adversarial `READ_ONLY` command bypasses, raw immutability & transformation trails, signature algorithm versioning, timestamp semantics, Gemma entity/count/uncertainty/causal-claim validation, evidence-gap-driven command selection with 4-part explanations, end-to-end CLI flag verification, auditable validation artifacts, and independent 12-check `escalation.zip` verification (including tamper detection).
 
 ---
 
 ## Project Status
 
-- **Ready for supervised diagnostic use & controlled external escalation testing:** Deterministic preprocessing, offline HTML **OSDT Dossier**, Gemma 4 E4B utility-agent integration, and SHA-256-verified `escalation.zip` export.
-- **Next milestone:** Multi-day live longitudinal monitoring study across independent real-world scan windows before enabling unattended early-warning alerts.
+- **Windows — Ready for supervised diagnostic use & controlled external escalation testing:** Deterministic preprocessing, offline HTML **OSDT Dossier**, Gemma 4 E4B utility-agent integration, and SHA-256-verified `escalation.zip` export.
+- **macOS — Coming soon:** Collector implementation (`osdt/collectors/macos.py`) is included as a scaffold and unit-tested with synthetic `.ips` fixtures, but has not yet been tested on live macOS machines.
+- **Next milestones:** Live macOS validation, plus a multi-day live longitudinal monitoring study across independent real-world scan windows before enabling unattended early-warning alerts.
 
 ---
 
