@@ -1,0 +1,72 @@
+# OSDT — Open Source Diagnostic Triage (Public Example Configuration)
+# Copy this file to `osdt.local.toml` (gitignored) and customize for your machine.
+
+[general]
+runs_dir = "runs"
+state_db = "osdt_state.db"
+lookback_days = 14
+redact_pii = true
+open_report = false
+allow_online_code_lookup = false  # Opt-in official Microsoft Learn lookup for unknown hex codes (cached in SQLite)
+
+[collectors]
+# Require elevated privileges on Windows so WER ReportArchive, CBS.log, and protected
+# Event Log channels are read completely. Set false (or pass --allow-partial) to degrade gracefully.
+require_elevation_windows = true
+# Maximum events per Event Log channel / macOS predicate query
+max_events_per_source = 500
+# Correlation window in minutes for grouping cross-source events into Incident Bundles
+correlation_window_minutes = 10
+# Max incident bundles sent to the edge LLM
+max_bundles_for_llm = 8
+
+[gatekeeper]
+# Skip loading the local LLM completely when the system is quiet
+boot_regression_ratio = 1.4
+boot_regression_min_delta_ms = 5000
+stability_drop_threshold = 1.0
+min_new_crash_count = 1
+
+[edge_llm]
+# Edge-first local inference via on-demand llama.cpp (`llama-server`)
+enabled = true
+mode = "llama_server"            # "llama_server" | "openai_compatible" | "disabled"
+llama_server_bin = "llama-server"
+model_path = "/path/to/gemma-4-E4B-it-Q4_0.gguf"
+model_alias = "gemma-4-e4b"
+host = "127.0.0.1"
+port = 8095
+context_size = 16384
+gpu_layers = 99
+max_tokens = 4096
+temperature = 0.1
+reasoning = "off"                # Passes `--reasoning off` to llama-server when supported
+sleep_idle_seconds = 300
+ephemeral = true                 # Stop llama-server immediately after the triage call finishes
+startup_timeout_seconds = 60
+request_timeout_seconds = 180
+
+[escalation_llm]
+# Optional larger OpenAI-compatible endpoint ONLY used when explicitly running `osdt escalate`
+# or `osdt run --escalate`. API keys must come from an environment variable, never hardcoded here.
+base_url = "https://api.openai.com/v1"
+model = "gpt-4.1"
+api_key_env = "OSDT_ESCALATION_API_KEY"
+max_tokens = 2500
+temperature = 0.1
+request_timeout_seconds = 180
+
+# Optional generic MCP servers (disabled by default; OSDT works 100% standalone without MCP).
+# Any MCP server speaking JSON-RPC 2.0 over stdio can be plugged into preprocessing hooks.
+#
+# [mcp.servers.example_miner]
+# transport = "stdio"
+# command = "/path/to/python"
+# args = ["/path/to/mcp_server.py"]
+# timeout_seconds = 30
+#
+# [mcp.hooks]
+# fuzzy_dedupe = "example_miner:lsh_minhash_dedupe"
+# co_occurrence = "example_miner:mine_association_rules"
+# perf_outliers = "example_miner:cluster_dbscan"
+# code_lookup = "example_search:lookup_error_code"

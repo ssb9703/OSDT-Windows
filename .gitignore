@@ -1,0 +1,28 @@
+# Local user configs (never publish personal paths, endpoints, or private MCP servers)
+osdt.local.toml
+*.local.toml
+.env
+.env.*
+
+# Runtime diagnostic outputs & state (may contain host telemetry)
+runs/
+*.db
+*.db-journal
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# Python caches & build artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.venv/
+venv/
+build/
+dist/
+*.egg-info/
+
+# OS files
+.DS_Store
+Thumbs.db
