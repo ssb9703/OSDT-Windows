@@ -47,7 +47,7 @@ def _make_run_id(prefix: str = "") -> str:
 def _safe_run_dir(base_runs_dir: Path, run_id: str) -> Path:
     root = base_runs_dir.resolve()
     target = (root / run_id).resolve()
-    if not str(target).startswith(str(root)):
+    if not target.is_relative_to(root):
         raise ValueError(f"Refusing path traversal outside runs directory: {run_id}")
     target.mkdir(parents=True, exist_ok=True)
     return target

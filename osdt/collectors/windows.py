@@ -1056,7 +1056,7 @@ ConvertTo-Json -InputObject @($out) -Depth 3 -Compress
 
         # Conditional Get-WindowsUpdateLog strictly into the run directory (never polluting Desktop)
         wu_log_out = (run_dir / "WindowsUpdate.log").resolve()
-        if str(wu_log_out).startswith(str(run_dir.resolve())):
+        if wu_log_out.is_relative_to(run_dir.resolve()):
             escaped_path = str(wu_log_out).replace("'", "''")
             ps = f"Get-WindowsUpdateLog -LogPath '{escaped_path}' -ErrorAction SilentlyContinue | Out-Null; if (Test-Path '{escaped_path}') {{ 'OK' }}"
             encoded = base64.b64encode(ps.encode("utf-16-le")).decode("ascii")

@@ -248,7 +248,8 @@ OSDT has zero dependency on any private MCP server. To optionally plug in your o
 ```toml
 [mcp.servers.my_analyzer]
 transport = "stdio"
-command = ["/path/to/python", "/path/to/mcp_server.py"]
+command = "/path/to/python"
+args = ["/path/to/mcp_server.py"]
 timeout_seconds = 30
 
 [mcp.hooks]

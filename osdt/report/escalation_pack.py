@@ -503,7 +503,7 @@ def export_escalation_dossier(
 ) -> dict[str, Any]:
     """Export the full portable escalation dossier (`escalation/` + optional `escalation.zip`) with privacy gate."""
     pack_dir = (run_dir / "escalation").resolve()
-    if not str(pack_dir).startswith(str(run_dir.resolve())):
+    if not pack_dir.is_relative_to(run_dir.resolve()):
         raise ValueError("Refusing escalation export outside run directory.")
     pack_dir.mkdir(parents=True, exist_ok=True)
 
