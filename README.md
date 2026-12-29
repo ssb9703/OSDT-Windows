@@ -79,8 +79,13 @@ python -m osdt run --days 14 --lookup-codes
 Raw `collection.json` is strictly immutable during reprocessing:
 
 ```bash
-python -m osdt reprocess runs/<run_id> --no-llm --open
+# Reprocess deterministically (0 LLM tokens by default)
+python -m osdt reprocess runs/<run_id> --open
+
+# Reprocess while reusing and re-validating the saved triage.json
 python -m osdt reprocess runs/<run_id> --reuse-triage --open
+
+# Reprocess and invoke the local edge LLM fresh
 python -m osdt reprocess runs/<run_id> --with-llm --open
 ```
 
@@ -112,6 +117,68 @@ python -m osdt feedback INC-6c6408062c confirmed --note "Verified DNS filter rul
 ```
 
 Allowed dispositions: `confirmed`, `false_positive`, `expected_behavior`, `unresolved`, `resolved`.
+
+---
+
+## CLI Flags & How They Affect Results and Reports
+
+### Global Flag (applies to any command)
+
+| Flag | Default | What it does | Impact on results & report |
+| :--- | :--- | :--- | :--- |
+| `--config <path>` | `osdt.local.toml` → `osdt.toml` → built-in defaults | Loads a specific TOML configuration file before running the subcommand. | Controls lookback default, redaction toggle (`redact_pii`), `llama-server` model/port/context, optional MCP hooks, and escalation endpoint settings. |
+
+### `osdt run` — Live Read-Only Diagnostic Triage
+
+| Flag | Default | What it does | Impact on results & report |
+| :--- | :--- | :--- | :--- |
+| `--days <N>` | Config `lookback_days` (`14`) | Sets the lookback window in days (`1–365`) for OS log queries and strict `EventTime` filtering. | Older events outside the window are excluded and counted in `stale_events_excluded` + **Collection & Filtering Notes**, keeping historical logs from inflating recent incident counts. |
+| `--allow-partial` | Off (requires elevation on Windows) | Allows collection to proceed without Administrator elevation instead of exiting with a permission error. | Protected sources return `ACCESS_DENIED`, the **Collection-Quality Gate** marks `INCOMPLETE`, **Diagnostic Confidence** drops to `Low`, and OSDT refuses to emit a `NO SIGNIFICANT FINDINGS` verdict. |
+| `--no-llm` | Off (LLM runs if gatekeeper triggers) | Disables local edge LLM inference completely (`0` tokens). | Skips spawning `llama-server`. All deterministic tables, charts, verified observations, gap-driven commands, and `escalation.zip` still generate in full; `Summary` uses the deterministic fallback and `gemma_output_validation` is marked `NOT_TESTED`. |
+| `--force-llm` | Off | Forces local edge LLM invocation even when the zero-token gatekeeper sees a clean system. | Overrides the zero-token fast path so Gemma 4 E4B writes a plain-English summary even on a healthy run. Note: `--no-llm` takes precedence if both are passed. |
+| `--no-mcp` | Off (uses configured hooks) | Disables all configured MCP hooks and forces built-in pure-Python preprocessing. | Uses built-in Drain template mining, median/MAD outlier detection, and Apriori co-occurrence instead of external MCP tools. **Optional MCP Hook Audit** in the Sources tab stays empty. |
+| `--lookup-codes` | Off (offline tables only) | Opts in to querying Microsoft's official Learn API over HTTPS for unknown Windows hex error codes (never queries app-specific IDs). | Enriches unrecognized Windows HRESULT/NTSTATUS codes with official descriptions and clickable doc links in **Incident Bundles** and caches them in SQLite (`error_code_cache`) for offline reuse. |
+| `--tone <mode>` | `beginner` | Selects the wording mode for the local Gemma 4 E4B utility reporter: `beginner`, `technical`, or `escalation`. | Changes only the wording style of the non-authoritative `Summary` and per-bundle utility rewrites (`beginner` = calm everyday language; `technical` = terse engineering phrasing; `escalation` = neutral forensic phrasing). **Never alters canonical facts, counts, error codes, or `findings.json`.** |
+| `--open` | Off | Opens the generated `report.html` automatically in your default web browser when the run finishes. | UI convenience only; no effect on collected data or files written. |
+
+### `osdt demo` — Synthetic Offline Demonstration
+
+| Flag | Default | What it does | Impact on results & report |
+| :--- | :--- | :--- | :--- |
+| `--os <windows\|macos>` | `windows` | Chooses the synthetic OS fixture generator. | Switches OS-specific event formats, error-code tables, stability calculation, and read-only verification commands (PowerShell vs. macOS Terminal). |
+| `--scenario <incident\|healthy>` | `incident` | Chooses a multi-incident failure scenario or a clean baseline scenario. | `incident` produces correlated bundles, charts, and `INVESTIGATION RECOMMENDED`; `healthy` exercises the zero-token fast path and `NO SIGNIFICANT FINDINGS`. |
+| `--with-llm` | Off (`0` tokens by default) | Invokes the local `llama-server` utility agent on the synthetic brief. | Populates `triage.json` and the non-authoritative utility rewrite cards in `report.html` (`gemma_output_validation: PASS` when successful). |
+| `--no-mcp`, `--lookup-codes`, `--tone`, `--open` | Same as `run` | Same behavior as `osdt run`. | Same report and preprocessing effects as `osdt run`. |
+
+### `osdt reprocess <run_dir>` — Re-Run Preprocessing & Rendering on Saved Evidence
+
+> **Immutability guarantee:** `osdt reprocess` **never** overwrites `collection.json`. It re-runs deterministic normalization, correlation, reporting, and `escalation.zip` generation against the saved raw capture.
+
+| Flag | Default | What it does | Impact on results & report |
+| :--- | :--- | :--- | :--- |
+| *(default, no LLM flag)* | Deterministic only | Rebuilds `brief.json`, `report.html`, `escalation/`, and `escalation.zip` without calling the local LLM. | `0` LLM tokens; `Summary` uses deterministic text and `gemma_output_validation` reports `NOT_TESTED`. |
+| `--reuse-triage` | Off | Reuses the existing `triage.json` in `<run_dir>` and **re-validates** it against the latest utility-agent rules (entity preservation, counts, uncertainty, causal-claim blocking, and priority wording). | Refreshes `report.html` and `escalation.zip` in seconds without re-running `llama-server`, while automatically rejecting any cached rewrites that violate tightened validation rules and aligning rewrites by durable `incident_id`. |
+| `--with-llm` | Off | Spawns `llama-server` and generates a fresh `triage.json` from the newly rebuilt brief. | Overrides `--reuse-triage` if both are passed; updates `Summary`, utility rewrites, audit flags, and approved question selections using the current `--tone`. |
+| `--no-mcp`, `--lookup-codes`, `--tone`, `--open` | Same as `run` | Same behavior as `osdt run`. | Lets you compare built-in vs. MCP preprocessing or switch wording tones on identical raw evidence. |
+
+### `osdt escalate <run_dir>` — Optional Larger-Model Escalation
+
+| Flag | Default | What it does | Impact on results & report |
+| :--- | :--- | :--- | :--- |
+| `--base-url <url>` | Config `escalation_llm.base_url` | Overrides the OpenAI-compatible API endpoint URL for this escalation call. | Routes the privacy-audited dossier (`manifest`, `coverage`, `findings`, `evidence`) to your chosen endpoint without editing `osdt.local.toml`. |
+| `--model <name>` | Config `escalation_llm.model` | Overrides the model name sent to the escalation endpoint. | Saves the external model's response to `runs/<run_dir>/escalation_triage.json`. **Never modifies canonical evidence or `findings.json`, and blocks automatically (`PrivacyGateError`) if `redaction_audit.json` flagged residual PII.** |
+
+### `osdt feedback <incident_id> <disposition>` — Record Human Disposition
+
+| Flag / Arg | Default | What it does | Impact on results & report |
+| :--- | :--- | :--- | :--- |
+| `<disposition>` | *(required)* | One of `confirmed`, `false_positive`, `expected_behavior`, `unresolved`, `resolved`. | Stored in SQLite (`incident_feedback`) strictly separate from immutable evidence; surfaces as a user-disposition badge on the matching `INC-*` bundle in future runs/reprocesses and inside `escalation.md` / `findings.json`. |
+| `--note <text>` | `""` | Attaches up to 500 characters of operator context to the disposition. | Displayed alongside the disposition in `escalation.md` and `findings.json` so a reviewer or larger model sees what you already verified. |
+
+### `osdt verify-zip <zip_path>` & `osdt check-env`
+
+- **`osdt verify-zip <zip_path>`** takes no extra flags; it independently opens `escalation.zip`, executes all 12 integrity/schema/ID-resolution/SHA-256/privacy/consistency checks, prints a pass/fail summary, and exits `0` only if all 12 pass.
+- **`osdt check-env`** respects global `--config` and performs a read-only environment check without creating a run directory or modifying state.
 
 ---
 
@@ -210,7 +277,7 @@ Pass `--no-mcp` on any CLI command to force built-in pure-Python processing.
 python -m unittest discover -s tests -v
 ```
 
-The automated test suite (**74 tests**) covers parsers, Drain template mining, redaction & full-ZIP seeded privacy fixtures, error-code namespace gating, adversarial `READ_ONLY` command bypasses, raw immutability & transformation trails, signature algorithm versioning, timestamp semantics, Gemma entity/count/uncertainty/causal-claim validation, auditable validation artifacts, and independent 12-check `escalation.zip` verification (including tamper detection).
+The automated test suite (**76 tests**) covers parsers, Drain template mining, redaction & full-ZIP seeded privacy fixtures, error-code namespace gating, adversarial `READ_ONLY` command bypasses, raw immutability & transformation trails, signature algorithm versioning, timestamp semantics, Gemma entity/count/uncertainty/causal-claim validation, evidence-gap-driven command selection with 4-part explanations, auditable validation artifacts, and independent 12-check `escalation.zip` verification (including tamper detection).
 
 ---
 
